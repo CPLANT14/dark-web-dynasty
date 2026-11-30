@@ -87,12 +87,23 @@ async function load(){ if(S)return S;
  const miss=[...new Set(S.tx.flatMap(x=>[...Object.keys(x.adds||{}),...Object.keys(x.drops||{})]))].filter(i=>!NAMES[i]);
  if(miss.length&&S.live){try{const P=await get('players/nfl');miss.forEach(i=>{const p=P[i];NAMES[i]=p?(p.full_name||i):i})}catch(e){}}
  try{await vCheckKey();await vLoadRemote();await vLoadSettings();await vEnsureStats()}catch(e){}
+ startRosterPoll();
  return S}
+let RPOLL=null;
+function startRosterPoll(){if(RPOLL)return;RPOLL=setInterval(async()=>{try{if(!S||!S.live)return;let ch=false;
+ const rosters=await get(`league/${LID}/rosters`);const nr=rosters.map(r=>({rid:r.roster_id,players:r.players||[]}));
+ if(JSON.stringify(nr)!==JSON.stringify(S.rpl)){S.rpl=nr;ch=true}
+ try{const tw=((await get(`league/${LID}/transactions/${S.week}`))||[]).filter(x=>x.status=='complete');tw.forEach(x=>x._w=S.week);
+  const ids=a=>a.map(x=>x.transaction_id).sort().join(',');const oldW=S.tx.filter(x=>x._w===S.week);
+  if(ids(tw)!==ids(oldW)){S.tx=S.tx.filter(x=>x._w!==S.week).concat(tw).sort((a,b)=>b.created-a.created);ch=true;
+   const miss=[...new Set(tw.flatMap(x=>[...Object.keys(x.adds||{}),...Object.keys(x.drops||{})]))].filter(i=>!NAMES[i]);
+   if(miss.length){try{const P=await get('players/nfl');miss.forEach(i=>{const p=P[i];NAMES[i]=p?(p.full_name||i):i})}catch(e){}}}}catch(e){}
+ if(ch)vRepaint()}catch(e){}},60000)}
 const team=(s,rid)=>s.teams.find(t=>t.rid==rid)||{user:'?',av:''};
 const who=t=>`<span class="who"><img src="${av(t.av)}" onerror="this.style.display='none'">${t.user}</span>`;
 const ago=ms=>{const m=(Date.now()-ms)/6e4;if(m<60)return Math.round(m)+'m';if(m<1440)return Math.round(m/60)+'h';return Math.round(m/1440)+'d'};
 const pn=i=>NAMES[i]||i;
-const cyberTag=i=>{const c=typeof CASS!='undefined'&&CASS.find(x=>x[0]==i);return c?' <span class="pill waiver">CYBER MONDAY // '+c[2].split(' - ')[1].toUpperCase()+'</span>':''};
+const cyberTag=i=>{if(typeof VPH==='undefined')return '';const k=Object.keys(VPH).find(k=>VPH[k]&&String(VPH[k].pid)===String(i));return k?' <span class="pill waiver">CYBER MONDAY // '+k.split(' - ')[1].toUpperCase()+'</span>':''};
 const ph=i=>`<img class="phs" src="https://sleepercdn.com/content/nfl/players/thumb/${i}.jpg" onerror="this.style.display='none'">`;
 function txRow(s,x){const rs=x.roster_ids||[];let d='';
  const ad=Object.entries(x.adds||{}),dr=Object.entries(x.drops||{});
@@ -319,7 +330,7 @@ function vPlyBonus(rid,w){const u=vuseAll();const out={};for(const i in u){const
 function vPost(asset,action,week,note){const k=vkey();if(!k)return;try{const fd=new FormData();fd.append('key',k);fd.append('asset',asset);fd.append('action',action);fd.append('week',String(week));fd.append('note',String(note||''));fetch(VAPPS,{method:'POST',mode:'no-cors',body:fd}).then(()=>{setTimeout(()=>{vLoadRemote().then(()=>vEnsureStats()).then(vRepaint)},20000)},()=>{})}catch(e){}}
 function vapply(s,pr,w){return pr.map(x=>{const p=vbonus(x.roster_id,w);return p==null?x:Object.assign({},x,{points:x.points+p,vtag:p})})}
 const vscore=x=>x.points.toFixed(1)+(x.vtag!=null?'<span style="color:'+(x.vtag>0?'var(--amber)':'var(--dim)')+';font-size:10px;font-weight:700" title="'+(x.vtag>0?'Includes +'+x.vtag+' commissioner-applied voucher bonus':'A scoring voucher was applied here; it added 0 points this week (for Double TD, the player had no TDs)')+'"> +'+x.vtag+'</span>':'');
-function vRepaint(){const h=location.hash;if(h.indexOf('cyber-monday')>=0){cPaint();return}if(h.indexOf('matchups')>=0&&typeof MS!=='undefined'&&MS){const e=document.getElementById('mwb');if(e)e.innerHTML='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:0 28px">'+muRows(MS,MW)+'</div>'}if((h==='#/'||h===''||h.indexOf('home')>=0)&&S){const e2=document.getElementById('p-home');if(e2){e2.innerHTML=HOME(S);if(typeof newsInit==='function')newsInit();if(typeof calBind==='function')calBind()}}}
+function vRepaint(){const h=location.hash;if(h.indexOf('cyber-monday')>=0){cPaint();return}if(h.indexOf('transactions')>=0&&S){const et=document.getElementById('p-transactions');if(et)et.innerHTML=txPage(S);return}if(h.indexOf('matchups')>=0&&typeof MS!=='undefined'&&MS){const e=document.getElementById('mwb');if(e)e.innerHTML='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:0 28px">'+muRows(MS,MW)+'</div>'}if((h==='#/'||h===''||h.indexOf('home')>=0)&&S){const e2=document.getElementById('p-home');if(e2){e2.innerHTML=HOME(S);if(typeof newsInit==='function')newsInit();if(typeof calBind==='function')calBind()}}}
 function cyberPg(s){const card=(c,ci)=>{const[pid,png,alt,name,pos]=cph(ci);const u=vused(ci);const o=(s.rpl||[]).find(r=>r.players.includes(pid));const t=o?team(s,o.rid):null;
  return `<a href="${png}" class="${u?'vused':''}" onclick="return vlb(event,'${png}')"><img src="${png}" alt="${alt}"><span class="vtag">${name?`<img class="vhs" loading="lazy" src="https://sleepercdn.com/content/nfl/players/thumb/${pid}.jpg" onerror="this.style.display='none'"><span class="vmeta"><b>${name}</b><span>${pos}</span><i>(Placeholder)</i>${ci===1?'<i style="color:var(--amber)">NON-QB PLAYERS ONLY</i>':''}</span>`:`<span class="vmeta"><b>HIDDEN</b><span>Revealed Nov 29</span><i>(Placeholder)</i></span>`}</span>${u?`<span class="vwin" style="color:var(--amber)">USED · WK ${u.week} · ${u.date}${vUsedBy(u,s)}</span>`:`<span class="vwin">${t?`WINNER: <img src="${av(t.av)}" onerror="this.style.display='none'"> ${t.user}`:(s.live?'OPEN — waivers run Cyber Monday':'OFFLINE — winner tracking unavailable')}</span>`}</a>`};
  if(!cyberPg._f&&s.live){const pm=Object.values(vuseAll()).map(e=>/\|p(\d+)/.exec(String(e.note||''))).find(x=>x&&typeof NAMES!=='undefined'&&!NAMES[x[1]]);if(pm){cyberPg._f=1;get('players/nfl').then(P=>{for(const i in P)if(!NAMES[i])NAMES[i]=P[i].full_name||i;cPaint()}).catch(()=>{})}}
