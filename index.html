@@ -101,7 +101,7 @@ async function bgFill(week,tx,wk){try{
  for(let w=0;w<=18;w++){if(have[w]||(w>=lo&&w<=week))continue;jobs.push(get(`league/${LID}/transactions/${w}`).then(l=>{(l||[]).forEach(x=>{x._w=w;tx.push(x)})}).catch(()=>{}))}
  for(let i=1;i<week;i++){if(wk[i])continue;jobs.push(get(`league/${LID}/matchups/${i}`).then(m=>{wk[i]=m}).catch(()=>{}))}
  jobs.push(get(`league/${LID}/matchups/${week}`).then(m=>{wk[week]=m}).catch(()=>{}));
- jobs.push(fetch('https://api.sleeper.app/projections/nfl/'+(S&&S.season||'2026')+'/'+week+'?season_type=regular').then(r=>r.ok?r.json():[]).then(l=>{PRJ={};(Array.isArray(l)?l:[]).forEach(x=>{const st=x.stats||{};PRJ[x.player_id]=st.pts_ppr||st.pts_half_ppr||st.pts_std||0});PRJW=week}).catch(()=>{}));
+ jobs.push(fetch('https://api.sleeper.app/projections/nfl/'+(S&&S.season||'2026')+'/'+week+'?season_type=regular').then(r=>r.ok?r.json():[]).then(l=>{const SC=(S&&S.scoring)||{};PRJ={};(Array.isArray(l)?l:[]).forEach(x=>{const st=x.stats||{};let p=0;for(const k in st){const c=SC[k];if(c&&typeof st[k]=='number')p+=c*st[k]}PRJ[x.player_id]=p});PRJW=week}).catch(()=>{}));
  jobs.push(vCheckKey());jobs.push(vLoadRemote().then(()=>vEnsureStats()));
  await Promise.all(jobs);
  if(S&&S.live){tx.sort((a,b)=>b.created-a.created);S.tx=tx.filter(x=>x.status=='complete')}
@@ -192,12 +192,12 @@ function wpLine(a,b){
  const g=side=>{const pp=side.players_points||{};let proj=0,rem=0;(side.starters||[]).forEach(id=>{if(!id||id==='0')return;const p=PRJ[id]||0;const sc=pp[id]||0;proj+=p;rem+=Math.max(0,p-sc)});return{proj,rem}};
  const A=g(a),B=g(b);if(A.proj<=0||B.proj<=0)return null;
  const muA=a.points+A.rem,muB=b.points+B.rem;
- const sdA=0.21*A.proj*Math.sqrt(A.rem/A.proj),sdB=0.21*B.proj*Math.sqrt(B.rem/B.proj);
+ const sdA=0.15*A.proj*Math.sqrt(A.rem/A.proj),sdB=0.15*B.proj*Math.sqrt(B.rem/B.proj);
  const sd=Math.sqrt(sdA*sdA+sdB*sdB);
  const p=sd<0.5?(muA>muB?1:(muA<muB?0:0.5)):NCD((muA-muB)/sd);
  return{p,muA,muB,open:A.rem+B.rem}}
 function wpBar(a,b){const w=wpLine(a,b);if(!w)return'';const pc=Math.round(w.p*100),pc2=100-pc;
- return `<div style="display:flex;align-items:center;gap:6px;margin:2px 0 6px;font-size:10px;color:var(--dim)" title="Calibrated win probability. Each side's expected final = points scored + projections still to come. Uncertainty (SD about 21% of the remaining projection) shrinks with the square root of what is left to play, per the calibration research on Sleeper/Yahoo win models."><span style="min-width:30px;text-align:right;color:${w.p>=0.5?'var(--g)':'var(--dim)'}">${pc}%</span><span style="flex:1;height:6px;border:1px solid var(--deep);background:linear-gradient(90deg,var(--g) ${pc}%,#050805 ${pc}%)"></span><span style="min-width:30px;color:${w.p<0.5?'var(--g)':'var(--dim)'}">${pc2}%</span></div>`}
+ return `<div style="display:flex;align-items:center;gap:6px;margin:2px 0 6px;font-size:10px;color:var(--dim)" title="Calibrated win probability. Each side's expected final = points scored + projections still to come. Uncertainty (SD about 15% of the projection base, calibrated on DWD matchups) shrinks with the square root of what is left to play, per the calibration research on Sleeper/Yahoo win models."><span style="min-width:30px;text-align:right;color:${w.p>=0.5?'var(--g)':'var(--dim)'}">${pc}%</span><span style="flex:1;height:6px;border:1px solid var(--deep);background:linear-gradient(90deg,var(--g) ${pc}%,#050805 ${pc}%)"></span><span style="min-width:30px;color:${w.p<0.5?'var(--g)':'var(--dim)'}">${pc2}%</span></div>`}
 function muRows(s,w){const cur=(s.wk&&s.wk[w])||[];if(!cur.length)return '<div class="empty">No matchups for this week yet.</div>';
  const g={};cur.forEach(x=>{(g[x.matchup_id]=g[x.matchup_id]||[]).push(x)});
  const started=(w<s.week)||(s.status=='complete')||cur.some(x=>x.points>0);
