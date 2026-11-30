@@ -643,7 +643,7 @@ const NCSS=`<style>
 .nw .tk div{display:inline-block;padding-left:100%;animation:tk 60s linear infinite;font:600 13px 'Fira Code';color:#cfe0d4}
 .nw .tk em{color:#ff9a1f;font-style:normal;margin:0 8px}
 @keyframes tk{to{transform:translateX(-100%)}}
-.nw .main{animation:none}.nw .fade{animation:nf .35s}@keyframes nf{from{opacity:.2}to{opacity:1}}
+.nw .main{animation:none}.nw .fade{animation:nf .35s}.nwb{display:inline-block;font-size:9px;padding:0 5px;background:var(--g);color:#000;margin-left:6px;vertical-align:middle;letter-spacing:1px;font-weight:700}@keyframes nf{from{opacity:.2}to{opacity:1}}
 @media(max-width:760px){.nw{grid-template-columns:1fr}.nw .side{flex-direction:row;overflow-x:auto}.nw .it{min-width:210px;border-bottom:0;border-right:1px solid #2a3a30}.nw .img .fg{right:6%}}
 </style>`;
 function buildTicker(s,W){const T=[],F=r=>team(s,r).user;
@@ -710,15 +710,16 @@ function art(sd){if(sd.t=='trade'&&sd.sides)return tradeArt(sd);if(sd.t=='match'
 ${sd.noav?'':`<div class="gl">${left}${cap}</div>`}
 ${sd.stat?`<div class="gr"><div class="sv" style="color:${c[1]}">${sd.stat.v}</div><div class="sl">${sd.stat.l}</div></div>`:''}
 <div class="lb">${sd.c}</div></div>`}
+function nwB(t){return window.__newStories&&window.__newStories.has(t.k+'|'+t.h)?'<span class="nwb">NEW</span>':''}
 function newsHTML(){const sd=ST[SI],n=ST.length;
  return `<div class="main"><div class="hd"><b>Top Stories [${n}]</b><span class="ct"><i>${SI+1}</i> of ${n}</span></div>
 ${art(sd)}
-<div class="hl"><h2>${sd.h}</h2></div><div class="bd fade">${sd.b}</div></div>
-<div class="side">${ST.map((t,i)=>`<div class="it ${i==SI?'on':''}" data-i="${i}"><i class="th" style="background:${TH[t.t][0]};border-color:${TH[t.t][1]}"><svg viewBox="0 0 200 200" fill="none" stroke="${TH[t.t][1]}" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">${ICON[t.t]}</svg></i><div><b>${t.k}</b><span>${t.h}</span></div></div>`).join('')}</div>
+<div class="hl"><h2>${sd.h}${nwB(sd)}</h2></div><div class="bd fade">${sd.b}</div></div>
+<div class="side">${ST.map((t,i)=>`<div class="it ${i==SI?'on':''}" data-i="${i}"><i class="th" style="background:${TH[t.t][0]};border-color:${TH[t.t][1]}"><svg viewBox="0 0 200 200" fill="none" stroke="${TH[t.t][1]}" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">${ICON[t.t]}</svg></i><div><b>${t.k}${nwB(t)}</b><span>${t.h}</span></div></div>`).join('')}</div>
 `}
 function newsSet(i){SI=(i+ST.length)%ST.length;const el=$('nw');if(el){el.innerHTML=newsHTML();bindNews()}}
 function bindNews(){const el=$('nw');el.querySelectorAll('.it').forEach(e=>e.onclick=()=>{newsSet(+e.dataset.i);clearInterval(STM);STM=setInterval(()=>newsSet(SI+1),9000)});const on=el.querySelector('.it.on');if(on&&el.querySelector('.side').scrollWidth>el.querySelector('.side').clientWidth)on.parentNode.scrollLeft=on.offsetLeft-10;const m=el.querySelector('.main'),s=el.querySelector('.side');if(m&&s)s.style.maxHeight=matchMedia('(max-width:760px)').matches?'':m.offsetHeight+'px'}
-function newsInit(){clearInterval(STM);SI=0;const el=$('nw');if(!el)return;el.innerHTML=newsHTML();bindNews();STM=setInterval(()=>{if(!$('nw')||!$('p-home').classList.contains('on'))return;newsSet(SI+1)},9000)}
+function newsInit(){clearInterval(STM);SI=0;const el=$('nw');if(!el)return;if(!window.__newStories){let seen=[];try{seen=JSON.parse(localStorage.getItem('dwdSeen')||'[]')}catch(e){}const ks=ST.map(t=>t.k+'|'+t.h);window.__newStories=new Set(ks.filter(k=>!seen.includes(k)));try{localStorage.setItem('dwdSeen',JSON.stringify(ks))}catch(e){}}el.innerHTML=newsHTML();bindNews();STM=setInterval(()=>{if(!$('nw')||!$('p-home').classList.contains('on'))return;newsSet(SI+1)},9000)}
 
 const PAGES=['home','matchups','standings','transactions','black-market','grid-system-update','market-surge','league-projections','grid-projections','cyber-monday','calendar','auction','rules'];
 if(!$('p-transactions')){const d=document.createElement('div');d.className='page';d.id='p-transactions';$('p-home').parentNode.appendChild(d)}
