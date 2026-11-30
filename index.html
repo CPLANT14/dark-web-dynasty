@@ -1,6 +1,6 @@
 <!DOCTYPE html><html lang="en"><head><meta http-equiv="Cache-Control" content="no-cache"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Dark Web Dynasty // League Hub</title>
-<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=JetBrains+Mono:wght@400;700&family=Russo+One&family=Fira+Code:wght@400;600&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://api.sleeper.app"><link rel="preconnect" href="https://sleepercdn.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=JetBrains+Mono:wght@400;700&family=Russo+One&family=Fira+Code:wght@400;600&display=swap" rel="stylesheet">
 <style>.logo{display:flex;align-items:center;gap:12px}.logo .lt{display:block}.logo .llg{width:44px;height:44px;border-radius:50%;object-fit:cover;border:2px solid var(--g);box-shadow:0 0 14px #02ff4244;flex:none}.logo .lt small{display:block}
 .nw .pkc{width:34px;height:40px;flex:none;position:relative;border:2px solid #ffb02e;border-radius:4px;background:linear-gradient(160deg,#3a2600,#120a00);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1;box-shadow:0 0 10px #ffb02e33}.nw .pkc i{font:700 8px 'Fira Code';font-style:normal;color:#ffb02e;letter-spacing:1px}.nw .pkc b{font:700 17px 'Rajdhani','Fira Code';color:#fff}.nw .pkc:before{content:'';position:absolute;top:-2px;left:50%;width:12px;height:4px;background:#ffb02e;transform:translateX(-50%);border-radius:0 0 4px 4px}.nw .hs.ini{display:grid;place-items:center;font:700 12px 'Fira Code';color:#fff;background:#1a2a20}
 
@@ -75,20 +75,41 @@ const $=id=>document.getElementById(id);
 const get=async u=>{const r=await fetch(API+u);if(!r.ok)throw 0;return r.json()};
 let S=null;
 async function load(){ if(S)return S;
- try{const [users,rosters,lg]=await Promise.all([get(`league/${LID}/users`),get(`league/${LID}/rosters`),get(`league/${LID}`)]);
+ let cached=null;
+ try{const c=JSON.parse(localStorage.getItem('dwdSc')||'null');if(c&&c.s&&Date.now()-c.ts<180000)cached=c.s}catch(e){}
+ if(cached){S=cached;S.live=true;startRosterPoll();bgFill(S.week,S.tx,S.wk||{});return S}
+ try{mergeNames_();
+  const [users,rosters,lg,st]=await Promise.all([get(`league/${LID}/users`),get(`league/${LID}/rosters`),get(`league/${LID}`),get('state/nfl').catch(()=>null)]);
   const byOwner={};users.forEach(u=>byOwner[u.user_id]=u);
   const teams=rosters.map(r=>{const u=byOwner[r.owner_id]||{};return{rid:r.roster_id,user:u.display_name||('Team '+r.roster_id),team:(u.metadata&&u.metadata.team_name)||u.display_name,av:u.avatar,w:r.settings.wins,l:r.settings.losses,t:r.settings.ties,pf:r.settings.fpts+(r.settings.fpts_decimal||0)/100,pa:(r.settings.fpts_against||0)+(r.settings.fpts_against_decimal||0)/100,mx:(r.settings.ppts||0)+(r.settings.ppts_decimal||0)/100}});
-  const tx=[];await Promise.all([...Array(19).keys()].map(async w=>{try{(await get(`league/${LID}/transactions/${w}`)).forEach(x=>{x._w=w;tx.push(x)})}catch(e){}}));
+  let week=lg.settings.leg||1;if(st&&st.week&&st.season_type=='regular')week=Math.min(st.week,18);
+  const wk={},tx=[],lo=Math.max(0,week-2),first=[];
+  for(let w=lo;w<=week;w++)first.push(w);
+  await Promise.all([get(`league/${LID}/matchups/${week}`).then(m=>{wk[week]=m}).catch(()=>{})].concat(first.map(w=>get(`league/${LID}/transactions/${w}`).then(l=>{(l||[]).forEach(x=>{x._w=w;tx.push(x)})}).catch(()=>{}))));
   tx.sort((a,b)=>b.created-a.created);
-  let week=lg.settings.leg||1;try{const st=await get('state/nfl');if(st&&st.week&&st.season_type=='regular')week=Math.min(st.week,18)}catch(e){}
-  const wk={};await Promise.all([...Array(week).keys()].map(async i=>{try{wk[i+1]=await get(`league/${LID}/matchups/${i+1}`)}catch(e){}}));
   S={teams,rpl:rosters.map(r=>({rid:r.roster_id,players:r.players||[]})),tx:tx.filter(x=>x.status=='complete'),season:lg.season,status:lg.status,live:true,week,wk,pos:lg.roster_positions||[],scoring:lg.scoring_settings||{}};
+  bgFill(week,tx,wk);
  }catch(e){S={teams:SNAP.teams,tx:SNAP.tx,season:'2026',status:'in_season',live:false}}
- const miss=[...new Set(S.tx.flatMap(x=>[...Object.keys(x.adds||{}),...Object.keys(x.drops||{})]))].filter(i=>!NAMES[i]);
- if(miss.length&&S.live){try{const P=await get('players/nfl');miss.forEach(i=>{const p=P[i];NAMES[i]=p?(p.full_name||i):i})}catch(e){}}
- try{await vCheckKey();await vLoadRemote();await vLoadSettings();await vEnsureStats()}catch(e){}
  startRosterPoll();
  return S}
+function mergeNames_(){try{const m=JSON.parse(localStorage.getItem('dwdNames')||'{}');for(const i in m)if(!NAMES[i])NAMES[i]=m[i]}catch(e){}}
+function saveNames_(){try{localStorage.setItem('dwdNames',JSON.stringify(NAMES))}catch(e){}}
+async function bgFill(week,tx,wk){try{
+ const lo=Math.max(0,week-2),have={};tx.forEach(x=>{have[x._w]=1});
+ const jobs=[];
+ for(let w=lo;w<=week;w++){jobs.push(get(`league/${LID}/transactions/${w}`).then(l=>{for(let i=tx.length-1;i>=0;i--)if(tx[i]._w===w)tx.splice(i,1);(l||[]).forEach(x=>{x._w=w;tx.push(x)})}).catch(()=>{}))}
+ for(let w=0;w<=18;w++){if(have[w]||(w>=lo&&w<=week))continue;jobs.push(get(`league/${LID}/transactions/${w}`).then(l=>{(l||[]).forEach(x=>{x._w=w;tx.push(x)})}).catch(()=>{}))}
+ for(let i=1;i<week;i++){if(wk[i])continue;jobs.push(get(`league/${LID}/matchups/${i}`).then(m=>{wk[i]=m}).catch(()=>{}))}
+ jobs.push(get(`league/${LID}/matchups/${week}`).then(m=>{wk[week]=m}).catch(()=>{}));
+ jobs.push(vCheckKey());jobs.push(vLoadRemote().then(()=>vEnsureStats()));
+ await Promise.all(jobs);
+ if(S&&S.live){tx.sort((a,b)=>b.created-a.created);S.tx=tx.filter(x=>x.status=='complete')}
+ const miss=[...new Set((S?S.tx:[]).flatMap(x=>[...Object.keys(x.adds||{}),...Object.keys(x.drops||{})]))].filter(i=>!NAMES[i]);
+ if(miss.length&&S&&S.live){try{const P=await get('players/nfl');miss.forEach(i=>{const p=P[i];NAMES[i]=p?(p.full_name||i):i});saveNames_()}catch(e){}}
+ try{localStorage.setItem('dwdSc',JSON.stringify({ts:Date.now(),s:S}))}catch(e){}
+ vRepaint();
+}catch(e){}}
+
 let RPOLL=null;
 function startRosterPoll(){if(RPOLL)return;RPOLL=setInterval(async()=>{try{if(!S||!S.live)return;let ch=false;
  const rosters=await get(`league/${LID}/rosters`);const nr=rosters.map(r=>({rid:r.roster_id,players:r.players||[]}));
@@ -330,7 +351,7 @@ function vPlyBonus(rid,w){const u=vuseAll();const out={};for(const i in u){const
 function vPost(asset,action,week,note){const k=vkey();if(!k)return;try{const fd=new FormData();fd.append('key',k);fd.append('asset',asset);fd.append('action',action);fd.append('week',String(week));fd.append('note',String(note||''));fetch(VAPPS,{method:'POST',mode:'no-cors',body:fd}).then(()=>{setTimeout(()=>{vLoadRemote().then(()=>vEnsureStats()).then(vRepaint)},20000)},()=>{})}catch(e){}}
 function vapply(s,pr,w){return pr.map(x=>{const p=vbonus(x.roster_id,w);return p==null?x:Object.assign({},x,{points:x.points+p,vtag:p})})}
 const vscore=x=>x.points.toFixed(1)+(x.vtag!=null?'<span style="color:'+(x.vtag>0?'var(--amber)':'var(--dim)')+';font-size:10px;font-weight:700" title="'+(x.vtag>0?'Includes +'+x.vtag+' commissioner-applied voucher bonus':'A scoring voucher was applied here; it added 0 points this week (for Double TD, the player had no TDs)')+'"> +'+x.vtag+'</span>':'');
-function vRepaint(){const h=location.hash;if(h.indexOf('cyber-monday')>=0){cPaint();return}if(h.indexOf('transactions')>=0&&S){const et=document.getElementById('p-transactions');if(et)et.innerHTML=txPage(S);return}if(h.indexOf('matchups')>=0&&typeof MS!=='undefined'&&MS){const e=document.getElementById('mwb');if(e)e.innerHTML='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:0 28px">'+muRows(MS,MW)+'</div>'}if((h==='#/'||h===''||h.indexOf('home')>=0)&&S){const e2=document.getElementById('p-home');if(e2){e2.innerHTML=HOME(S);if(typeof newsInit==='function')newsInit();if(typeof calBind==='function')calBind()}}}
+function vRepaint(){const h=location.hash;if(h.indexOf('cyber-monday')>=0){cPaint();return}if(h.indexOf('black-market')>=0){bmRepaint();return}if(h.indexOf('standings')>=0&&S){const es=document.getElementById('p-standings');if(es)es.innerHTML=standings(S);return}if(h.indexOf('transactions')>=0&&S){const et=document.getElementById('p-transactions');if(et)et.innerHTML=txPage(S);return}if(h.indexOf('matchups')>=0&&typeof MS!=='undefined'&&MS){const e=document.getElementById('mwb');if(e)e.innerHTML='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:0 28px">'+muRows(MS,MW)+'</div>'}if((h==='#/'||h===''||h.indexOf('home')>=0)&&S){const e2=document.getElementById('p-home');if(e2){e2.innerHTML=HOME(S);if(typeof newsInit==='function')newsInit();if(typeof calBind==='function')calBind()}}}
 function cyberPg(s){const card=(c,ci)=>{const[pid,png,alt,name,pos]=cph(ci);const u=vused(ci);const o=(s.rpl||[]).find(r=>r.players.includes(pid));const t=o?team(s,o.rid):null;
  return `<a href="${png}" class="${u?'vused':''}" onclick="return vlb(event,'${png}')"><img src="${png}" alt="${alt}"><span class="vtag">${name?`<img class="vhs" loading="lazy" src="https://sleepercdn.com/content/nfl/players/thumb/${pid}.jpg" onerror="this.style.display='none'"><span class="vmeta"><b>${name}</b><span>${pos}</span><i>(Placeholder)</i>${ci===1?'<i style="color:var(--amber)">NON-QB PLAYERS ONLY</i>':''}</span>`:`<span class="vmeta"><b>HIDDEN</b><span>Revealed Nov 29</span><i>(Placeholder)</i></span>`}</span>${u?`<span class="vwin" style="color:var(--amber)">USED · WK ${u.week} · ${u.date}${vUsedBy(u,s)}</span>`:`<span class="vwin">${t?`WINNER: <img src="${av(t.av)}" onerror="this.style.display='none'"> ${t.user}`:(s.live?'OPEN — waivers run Cyber Monday':'OFFLINE — winner tracking unavailable')}</span>`}</a>`};
  if(!cyberPg._f&&s.live){const pm=Object.values(vuseAll()).map(e=>/\|p(\d+)/.exec(String(e.note||''))).find(x=>x&&typeof NAMES!=='undefined'&&!NAMES[x[1]]);if(pm){cyberPg._f=1;get('players/nfl').then(P=>{for(const i in P)if(!NAMES[i])NAMES[i]=P[i].full_name||i;cPaint()}).catch(()=>{})}}
