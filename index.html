@@ -573,7 +573,7 @@ ${L('Waivers and free agency',ul(['Market budget (FAAB) system, daily waiver pro
 ${L('Trades',ul(['No trade deadline, no conditional trades','Collusion will not be tolerated','The Grid is a marketplace: activity and engagement are expected']))}
 ${L('Playoffs',ul(['6 teams qualify, weeks 15 to 17','Top 2 seeds get a first-round bye','Seeding by record, Points For as tiebreaker']))}
 ${L('Operation schedule','<p>See the month by month calendar banner at the top of the <a href="#/" style="color:var(--g)">Home</a> page.</p>')}
-${L('League philosophy and commissioners','<p>Active trading, strategic asset management, long-term dynasty strategy. The Grid rewards active participants who adapt, stay active, and think ahead.</p><p class="note">Co-commissioned by Ryanhill3123 and Cplant1. Commissioners have final say in all disputes.</p>')}`}
+${L('League philosophy and commissioners','<p>Active trading, strategic asset management, long-term dynasty strategy. The Grid rewards active participants who adapt, stay active, and think ahead.</p><p class="note">Co-commissioned by Ryanhill3123 and Cplant1. Commissioners have final say in all disputes.</p>')}${byEditBtn()}`}
 
 let ST=[],SI=0,STM=null,ST_NAME={},TICK=[];
 const NCSS=`<style>
@@ -645,7 +645,7 @@ const NCSS=`<style>
 @keyframes tk{to{transform:translateX(-100%)}}
 .nw .main{animation:none}.nw .fade{animation:nf .35s}@keyframes nf{from{opacity:.2}to{opacity:1}}
 @media(max-width:760px){.nw{grid-template-columns:1fr}.nw .side{flex-direction:row;overflow-x:auto}.nw .it{min-width:210px;border-bottom:0;border-right:1px solid #2a3a30}.nw .img .fg{right:6%}}
-</style>${byEditBtn()}`;
+</style>`;
 function buildTicker(s,W){const T=[],F=r=>team(s,r).user;
  let hi=null;Object.entries(W).forEach(([rid,w])=>{w.pts.forEach((p,i)=>{if(!hi||p>hi.p)hi={p,u:F(rid),w:i+1}})});
  if(hi)T.push(`Season high: <b>${hi.u}</b> dropped <b>${hi.p.toFixed(1)}</b> pts in Week ${hi.w}, the best score of the season`);
