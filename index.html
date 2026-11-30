@@ -101,7 +101,7 @@ async function bgFill(week,tx,wk){try{
  for(let w=0;w<=18;w++){if(have[w]||(w>=lo&&w<=week))continue;jobs.push(get(`league/${LID}/transactions/${w}`).then(l=>{(l||[]).forEach(x=>{x._w=w;tx.push(x)})}).catch(()=>{}))}
  for(let i=1;i<week;i++){if(wk[i])continue;jobs.push(get(`league/${LID}/matchups/${i}`).then(m=>{wk[i]=m}).catch(()=>{}))}
  jobs.push(get(`league/${LID}/matchups/${week}`).then(m=>{wk[week]=m}).catch(()=>{}));
- jobs.push(get(`projections/nfl/${S&&S.season||'2026'}/${week}?season_type=regular`).then(l=>{PRJ={};(l||[]).forEach(x=>{const st=x.stats||{};PRJ[x.player_id]=st.pts_ppr||st.pts_half_ppr||st.pts_std||0});PRJW=week}).catch(()=>{}));
+ jobs.push(fetch('https://api.sleeper.app/projections/nfl/'+(S&&S.season||'2026')+'/'+week+'?season_type=regular').then(r=>r.ok?r.json():[]).then(l=>{PRJ={};(Array.isArray(l)?l:[]).forEach(x=>{const st=x.stats||{};PRJ[x.player_id]=st.pts_ppr||st.pts_half_ppr||st.pts_std||0});PRJW=week}).catch(()=>{}));
  jobs.push(vCheckKey());jobs.push(vLoadRemote().then(()=>vEnsureStats()));
  await Promise.all(jobs);
  if(S&&S.live){tx.sort((a,b)=>b.created-a.created);S.tx=tx.filter(x=>x.status=='complete')}
