@@ -101,6 +101,7 @@ async function bgFill(week,tx,wk){try{
  for(let w=0;w<=18;w++){if(have[w]||(w>=lo&&w<=week))continue;jobs.push(get(`league/${LID}/transactions/${w}`).then(l=>{(l||[]).forEach(x=>{x._w=w;tx.push(x)})}).catch(()=>{}))}
  for(let i=1;i<week;i++){if(wk[i])continue;jobs.push(get(`league/${LID}/matchups/${i}`).then(m=>{wk[i]=m}).catch(()=>{}))}
  jobs.push(get(`league/${LID}/matchups/${week}`).then(m=>{wk[week]=m}).catch(()=>{}));
+ jobs.push(get(`projections/nfl/${S&&S.season||'2026'}/${week}?season_type=regular`).then(l=>{PRJ={};(l||[]).forEach(x=>{const st=x.stats||{};PRJ[x.player_id]=st.pts_ppr||st.pts_half_ppr||st.pts_std||0});PRJW=week}).catch(()=>{}));
  jobs.push(vCheckKey());jobs.push(vLoadRemote().then(()=>vEnsureStats()));
  await Promise.all(jobs);
  if(S&&S.live){tx.sort((a,b)=>b.created-a.created);S.tx=tx.filter(x=>x.status=='complete')}
@@ -184,14 +185,27 @@ function standings(s){const l=[...s.teams].sort((a,b)=>b.w-a.w||b.pf-a.pf);const
  return `<div class="sec"><h2>Standings</h2><p>Season ${s.season} · sorted by wins, then points for · ${s.live?'live from Sleeper':'snapshot'} · click a column header to sort</p></div><div class="box"><table><thead><tr><th data-k data-def="a">#</th><th data-k data-def="a">Manager</th><th class="n" data-k>W-L-T</th><th class="n" data-k>PF</th><th class="n" data-k>PA</th><th class="n" data-k>Diff</th><th class="n" data-k>Proj pick</th></tr></thead><tbody>${l.map((t,i)=>`<tr class="${t.user==ME?'me':''}"><td data-v="${i+1}">${i+1}</td><td><img class="av" src="${av(t.av)}">${t.user}</td><td class="n" data-v="${((t.w+t.l+(t.t||0))?(t.w+(t.t||0)*.5)/(t.w+t.l+(t.t||0)):0)+t.pf/1e6}">${t.w}-${t.l}${t.t?'-'+t.t:''}</td><td class="n" data-v="${t.pf}">${t.pf.toFixed(2)}</td><td class="n" data-v="${t.pa}">${t.pa.toFixed(2)}</td><td class="n" style="color:${t.pf-t.pa>=0?'var(--g)':'#ff6b6b'}">${(t.pf-t.pa>0?'+':'')+(t.pf-t.pa).toFixed(1)}</td><td class="n" data-v="${slot[t.rid]}" style="color:var(--amber)" title="Projected 2027 Round 1 pick. Bylaws: non-playoff teams ordered by max points for, playoff teams by final standings.">${slot[t.rid]}</td></tr>`).join('')}</tbody></table></div>`}
 function txPage(s){return `<div class="sec"><h2>All transactions</h2><p>Every trade, waiver and free agent move</p></div><div class="tabs" id="txf">${['all','trade','waiver','free_agent'].map(f=>`<button data-f="${f}" class="${f=='all'?'on':''}">${f.replace('_',' ')}</button>`).join('')}</div><div class="box feed" id="txl">${feed(s,80)}</div>`}
 let MW=0,MS=null;
+let PRJ=null,PRJW=0;
+const NCD=z=>{const t=1/(1+0.2316419*Math.abs(z));const p=0.3989423*Math.exp(-z*z/2)*t*(0.3193815+t*(-0.3565638+t*(1.781478+t*(-1.821256+t*1.330274))));return z>0?1-p:p};
+function wpLine(a,b){
+ if(!PRJ)return null;
+ const g=side=>{const pp=side.players_points||{};let proj=0,rem=0;(side.starters||[]).forEach(id=>{if(!id||id==='0')return;const p=PRJ[id]||0;const sc=pp[id]||0;proj+=p;rem+=Math.max(0,p-sc)});return{proj,rem}};
+ const A=g(a),B=g(b);if(A.proj<=0||B.proj<=0)return null;
+ const muA=a.points+A.rem,muB=b.points+B.rem;
+ const sdA=0.21*A.proj*Math.sqrt(A.rem/A.proj),sdB=0.21*B.proj*Math.sqrt(B.rem/B.proj);
+ const sd=Math.sqrt(sdA*sdA+sdB*sdB);
+ const p=sd<0.5?(muA>muB?1:(muA<muB?0:0.5)):NCD((muA-muB)/sd);
+ return{p,muA,muB,open:A.rem+B.rem}}
+function wpBar(a,b){const w=wpLine(a,b);if(!w)return'';const pc=Math.round(w.p*100),pc2=100-pc;
+ return `<div style="display:flex;align-items:center;gap:6px;margin:2px 0 6px;font-size:10px;color:var(--dim)" title="Calibrated win probability. Each side's expected final = points scored + projections still to come. Uncertainty (SD about 21% of the remaining projection) shrinks with the square root of what is left to play, per the calibration research on Sleeper/Yahoo win models."><span style="min-width:30px;text-align:right;color:${w.p>=0.5?'var(--g)':'var(--dim)'}">${pc}%</span><span style="flex:1;height:6px;border:1px solid var(--deep);background:linear-gradient(90deg,var(--g) ${pc}%,#050805 ${pc}%)"></span><span style="min-width:30px;color:${w.p<0.5?'var(--g)':'var(--dim)'}">${pc2}%</span></div>`}
 function muRows(s,w){const cur=(s.wk&&s.wk[w])||[];if(!cur.length)return '<div class="empty">No matchups for this week yet.</div>';
  const g={};cur.forEach(x=>{(g[x.matchup_id]=g[x.matchup_id]||[]).push(x)});
  const started=(w<s.week)||(s.status=='complete')||cur.some(x=>x.points>0);
  return Object.values(g).filter(p=>p.length==2).map(([a,b])=>{[a,b]=vapply(s,[a,b],w);const ta=team(s,a.roster_id),tb=team(s,b.roster_id),aw=a.points>b.points,bw=b.points>a.points;
-  return `<div onclick="muOpen(${w},${a.matchup_id})" style="cursor:pointer;padding:8px 0;border-bottom:1px solid var(--deep)"><div style="display:flex;align-items:center;gap:8px;font-size:12px"><span style="flex:1;text-align:right;${started&&aw?'color:var(--g)':''}">${ta.user} <img src="${av(ta.av)}" style="width:18px;height:18px;border-radius:50%;vertical-align:middle"></span><b style="min-width:92px;text-align:center;font-size:13px">${started?vscore(a)+' \u2013 '+vscore(b):'vs'}</b><span style="flex:1;${started&&bw?'color:var(--g)':''}"><img src="${av(tb.av)}" style="width:18px;height:18px;border-radius:50%;vertical-align:middle"> ${tb.user}</span></div></div>`}).join('')||'<div class="empty">No matchups posted.</div>'}
+  return `<div onclick="muOpen(${w},${a.matchup_id})" style="cursor:pointer;padding:8px 0;border-bottom:1px solid var(--deep)"><div style="display:flex;align-items:center;gap:8px;font-size:12px"><span style="flex:1;text-align:right;${started&&aw?'color:var(--g)':''}">${ta.user} <img src="${av(ta.av)}" style="width:18px;height:18px;border-radius:50%;vertical-align:middle"></span><b style="min-width:92px;text-align:center;font-size:13px">${started?vscore(a)+' \u2013 '+vscore(b):'vs'}</b><span style="flex:1;${started&&bw?'color:var(--g)':''}"><img src="${av(tb.av)}" style="width:18px;height:18px;border-radius:50%;vertical-align:middle"> ${tb.user}</span></div>${w===s.week&&PRJW===s.week?wpBar(a,b):''}</div>`}).join('')||'<div class="empty">No matchups posted.</div>'}
 function matchPg(s){MS=s;if(!MW)MW=s.week;
  let btns='';for(let w=1;w<=17;w++)btns+=`<button data-w="${w}" class="${w==MW?'on':''}" onclick="mwGo(${w})">Wk ${w}</button>`;
- return `<div class="sec"><h2>Matchups</h2><p>Every week on The Grid \u00b7 ${s.live?'live from Sleeper':'snapshot'} \u00b7 winner in green</p></div>
+ return `<div class="sec"><h2>Matchups</h2><p>Every week on The Grid \u00b7 ${s.live?'live from Sleeper':'snapshot'} \u00b7 winner in green \u00b7 green bar: calibrated win probability (hover for how it works)</p></div>
 <div class="tabs" id="mwk">${btns}</div>
 <div class="box" id="mwb"><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:0 28px">${muRows(s,MW)}</div></div>`}
 function mwGo(w){MW=w;document.querySelectorAll('#mwk button').forEach(b=>b.classList.toggle('on',+b.dataset.w==w));document.getElementById('mwb').innerHTML=`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:0 28px">${muRows(MS,w)}</div>`}
