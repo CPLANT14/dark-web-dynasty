@@ -102,6 +102,7 @@ async function bgFill(week,tx,wk){try{
  for(let i=1;i<week;i++){if(wk[i])continue;jobs.push(get(`league/${LID}/matchups/${i}`).then(m=>{wk[i]=m}).catch(()=>{}))}
  jobs.push(get(`league/${LID}/matchups/${week}`).then(m=>{wk[week]=m}).catch(()=>{}));
  jobs.push(fetch('https://api.sleeper.app/projections/nfl/'+(S&&S.season||'2026')+'/'+week+'?season_type=regular').then(r=>r.ok?r.json():[]).then(l=>{const SC=(S&&S.scoring)||{};PRJ={};(Array.isArray(l)?l:[]).forEach(x=>{const st=x.stats||{};let p=0;for(const k in st){const c=SC[k];if(c&&typeof st[k]=='number')p+=c*st[k]}PRJ[x.player_id]=p});PRJW=week}).catch(()=>{}));
+ jobs.push(fetch('https://api.sleeper.app/stats/nfl/'+(S&&S.season||'2026')+'/'+week+'?season_type=regular').then(r=>r.ok?r.json():[]).then(l=>{STATS={};(Array.isArray(l)?l:[]).forEach(x=>{STATS[x.player_id]=x.stats||{}});STATSW=week}).catch(()=>{}));
  jobs.push(vCheckKey());jobs.push(vLoadRemote().then(()=>vEnsureStats()));
  await Promise.all(jobs);
  if(S&&S.live){tx.sort((a,b)=>b.created-a.created);S.tx=tx.filter(x=>x.status=='complete')}
@@ -186,6 +187,7 @@ function standings(s){const l=[...s.teams].sort((a,b)=>b.w-a.w||b.pf-a.pf);const
 function txPage(s){return `<div class="sec"><h2>All transactions</h2><p>Every trade, waiver and free agent move</p></div><div class="tabs" id="txf">${['all','trade','waiver','free_agent'].map(f=>`<button data-f="${f}" class="${f=='all'?'on':''}">${f.replace('_',' ')}</button>`).join('')}</div><div class="box feed" id="txl">${feed(s,80)}</div>`}
 let MW=0,MS=null;
 let PRJ=null,PRJW=0;
+let STATS=null,STATSW=0;
 const NCD=z=>{const t=1/(1+0.2316419*Math.abs(z));const p=0.3989423*Math.exp(-z*z/2)*t*(0.3193815+t*(-0.3565638+t*(1.781478+t*(-1.821256+t*1.330274))));return z>0?1-p:p};
 function wpLine(a,b){
  if(!PRJ)return null;
@@ -499,22 +501,32 @@ async function muOpen(w,mid,lrid){const s=MS;if(!s)return;const cur=(s.wk&&s.wk[
  const done=(w<s.week)||(s.status=='complete');
  const started=done||cur.some(x=>x.points>0);
  const info=id=>{const q=PL[id]||{n:NAMES[id]||id,pos:'',tm:''};return q.n+(q.pos||q.tm?' <i style="font-style:normal;color:var(--dim);font-size:11px">'+q.pos+(q.pos&&q.tm?' \u00b7 ':'')+q.tm+'</i>':'')};
+ const wl=(typeof PRJ!=='undefined'&&PRJ&&PRJW===w)?wpLine(a,b):null;
+ const pjU=id=>wl?'<div style="color:var(--dim);font-size:10px">'+((PRJ&&PRJ[id])||0).toFixed(1)+' proj</div>':'';
+ const dash=id=>!!(STATS&&STATSW===w&&!(STATS[id]&&Object.keys(STATS[id]).length>0));
+ const sline=id=>{const st=(STATS&&STATSW===w&&STATS[id])||null;if(!st)return'';const P=[],n=k=>st[k]||0;
+  if(n('pass_att'))P.push(n('pass_cmp')+'/'+n('pass_att')+' CMP, '+n('pass_yd')+' YD, '+n('pass_td')+' TD'+(n('pass_int')?', '+n('pass_int')+' INT':''));
+  if(n('rush_att'))P.push(n('rush_att')+' CAR, '+n('rush_yd')+' YD'+(n('rush_td')?', '+n('rush_td')+' TD':''));
+  if(n('rec')||n('rec_tgt'))P.push(n('rec')+'/'+n('rec_tgt')+' REC, '+n('rec_yd')+' YD'+(n('rec_td')?', '+n('rec_td')+' TD':''));
+  if(n('fum_lost'))P.push(n('fum_lost')+' FUM');
+  return P.join(', ')};
  const sp=(x,i)=>(x.starters_points||[])[i]!=null?(x.starters_points||[])[i]:((x.players_points||{})[(x.starters||[])[i]]||0);
  const nS=Math.max((a.starters||[]).length,(b.starters||[]).length);
  let rows='';
  for(let i=0;i<nS;i++){const ia=(a.starters||[])[i],ib=(b.starters||[])[i];
-  rows+='<div style="display:grid;grid-template-columns:1fr 60px 1fr;gap:6px;align-items:center;padding:6px 0;border-bottom:1px solid var(--deep);font-size:14px"><div style="text-align:right">'+(ia?info(ia)+' <b style="color:var(--g)">'+(+sp(a,i)).toFixed(1)+'</b>'+ptag(pba,ia):'')+'</div><div style="text-align:center;color:var(--dim);font-size:10px;letter-spacing:1px">'+(slots[i]||'')+'</div><div>'+(ib?'<b style="color:var(--g)">'+(+sp(b,i)).toFixed(1)+'</b>'+ptag(pbb,ib)+' '+info(ib):'')+'</div></div>'}
+  rows+='<div style="display:grid;grid-template-columns:1fr auto 40px auto 1fr;gap:6px;align-items:center;padding:8px 0;border-bottom:1px solid var(--deep);font-size:14px"><div style="text-align:right">'+(ia?info(ia)+ptag(pba,ia):'')+(ia&&sline(ia)?'<div style="color:var(--dim);font-size:10px;margin-top:2px">'+sline(ia)+'</div>':'')+'</div><div style="text-align:right;min-width:46px">'+(ia?'<b style="color:var(--g);font-size:15px">'+(dash(ia)?'\u2013':(+sp(a,i)).toFixed(1))+'</b>'+pjU(ia):'')+'</div><div style="text-align:center;color:var(--dim);font-size:10px;letter-spacing:1px">'+(slots[i]||'')+'</div><div style="min-width:46px">'+(ib?'<b style="color:var(--g);font-size:15px">'+(dash(ib)?'\u2013':(+sp(b,i)).toFixed(1))+'</b>'+pjU(ib):'')+'</div><div>'+(ib?info(ib)+ptag(pbb,ib):'')+(ib&&sline(ib)?'<div style="color:var(--dim);font-size:10px;margin-top:2px">'+sline(ib)+'</div>':'')+'</div></div>'}
  const bench=x=>{const st=new Set(x.starters||[]);return (x.players||[]).filter(id=>!st.has(id)).map(id=>({id,p:(x.players_points||{})[id]||0})).sort((m,n)=>n.p-m.p)};
  const ba=bench(a),bb=bench(b),nb=Math.max(ba.length,bb.length);
  let brows='';
  for(let i=0;i<nb;i++){const ra=ba[i],rb=bb[i];
   brows+='<div style="display:grid;grid-template-columns:1fr 60px 1fr;gap:6px;align-items:center;padding:4px 0;border-bottom:1px solid var(--deep);font-size:13px;color:var(--dim)"><div style="text-align:right">'+(ra?info(ra.id)+' <b>'+ra.p.toFixed(1)+'</b>'+ptag(pba,ra.id):'')+'</div><div></div><div>'+(rb?'<b>'+rb.p.toFixed(1)+'</b>'+ptag(pbb,rb.id)+' '+info(rb.id):'')+'</div></div>'}
  const aw=a.points>b.points,bw=b.points>a.points;
- const pa=started?gWinp(a,b):50,pb=100-pa;
+ const pa=wl?Math.round(wl.p*100):(started?gWinp(a,b):50),pb=100-pa;
  ov('<div style="display:flex;align-items:center;justify-content:center;gap:16px;font-size:11px;letter-spacing:2px;color:var(--dim);margin-bottom:8px">'+(w>1?'<span style="cursor:pointer;color:var(--g)" onclick="muNav('+(w-1)+','+a.roster_id+')">&lt; WK '+(w-1)+'</span>':'<span style="display:inline-block;min-width:52px"></span>')+'<span>WEEK '+w+' MATCHUP</span>'+(w<17?'<span style="cursor:pointer;color:var(--g)" onclick="muNav('+(w+1)+','+a.roster_id+')">WK '+(w+1)+' &gt;</span>':'<span style="display:inline-block;min-width:52px"></span>')+'</div>'+
  '<div style="width:min(780px,94vw)">'+
  '<div style="display:flex;align-items:center;gap:10px;justify-content:center;margin-bottom:4px"><img src="'+av(ta.av)+'" style="width:36px;height:36px;border-radius:50%"><div style="text-align:right"><div style="font-size:15px;font-weight:700;'+(started&&aw?'color:var(--g)':'')+'">'+ta.user+'</div><div style="font-size:10px;color:var(--dim)">'+rec(a.roster_id)+'</div></div><b style="font-size:26px;min-width:160px;text-align:center">'+(started?a.points.toFixed(1)+' \u2013 '+b.points.toFixed(1):'vs')+'</b><div><div style="font-size:15px;font-weight:700;'+(started&&bw?'color:var(--g)':'')+'">'+tb.user+'</div><div style="font-size:10px;color:var(--dim)">'+rec(b.roster_id)+'</div></div><img src="'+av(tb.av)+'" style="width:36px;height:36px;border-radius:50%"></div>'+((a.vtag!=null||b.vtag!=null)?'<div style="text-align:center;font-size:10px;color:var(--amber);margin-bottom:6px">'+(a.vtag!=null?ta.user+' +'+a.vtag+' voucher bonus':'')+(a.vtag!=null&&b.vtag!=null?' · ':'')+(b.vtag!=null?tb.user+' +'+b.vtag+' voucher bonus':'')+' · commissioner-applied</div>':'')+
- (started&&!done?'<div style="display:flex;align-items:center;gap:8px;margin:4px 0 10px" title="Live win probability: current margin plus starters still to play (estimate, not from Sleeper)"><span style="font-size:11px;min-width:34px;text-align:right;color:'+(pa>=pb?'var(--g)':'var(--dim)')+'">'+pa+'%</span><span style="flex:1;height:4px;background:#401010;border-radius:2px;overflow:hidden;display:flex"><i style="width:'+pa+'%;background:var(--g)"></i></span><span style="font-size:11px;min-width:34px;color:'+(pb>pa?'var(--g)':'var(--dim)')+'">'+pb+'%</span></div>':'<div style="margin-bottom:10px"></div>')+
+ (wl?'<div style="text-align:center;font-size:11px;color:var(--dim);letter-spacing:1px;margin:2px 0 4px" title="Projected final score: current points plus each starter\'s remaining Sleeper projection, scored with DWD settings">PROJ '+wl.muA.toFixed(1)+' \u2013 '+wl.muB.toFixed(1)+'</div>':'')+
+ ((started&&!done)||wl?'<div style="display:flex;align-items:center;gap:8px;margin:4px 0 10px" title="Calibrated win probability. Each side\'s expected final = points scored + projections still to come. Uncertainty shrinks with the square root of what is left to play."><span style="font-size:11px;min-width:34px;text-align:right;color:'+(pa>=pb?'var(--g)':'var(--dim)')+'">'+pa+'%</span><span style="flex:1;height:4px;background:#401010;border-radius:2px;overflow:hidden;display:flex"><i style="width:'+pa+'%;background:var(--g)"></i></span><span style="font-size:11px;min-width:34px;color:'+(pb>pa?'var(--g)':'var(--dim)')+'">'+pb+'%</span></div>':'<div style="margin-bottom:10px"></div>')+
  '<div class="ovc" style="display:block;width:100%;max-height:54vh;overflow:auto">'+rows+'<div style="text-align:center;color:var(--dim);font-size:10px;letter-spacing:2px;padding:10px 0 2px">BENCH</div>'+brows+'</div>'+
  '</div>')}
 const LS='https://www.leaguesafe.com/';
