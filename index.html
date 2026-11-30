@@ -505,10 +505,10 @@ async function muOpen(w,mid,lrid){const s=MS;if(!s)return;const cur=(s.wk&&s.wk[
  const pjU=id=>wl?'<div style="color:var(--dim);font-size:10px">'+((PRJ&&PRJ[id])||0).toFixed(1)+' proj</div>':'';
  const dash=id=>!!(STATS&&STATSW===w&&!(STATS[id]&&Object.keys(STATS[id]).length>0));
  const sline=id=>{const st=(STATS&&STATSW===w&&STATS[id])||null;if(!st)return'';const P=[],n=k=>st[k]||0;
-  if(n('pass_att'))P.push(n('pass_cmp')+'/'+n('pass_att')+' CMP, '+n('pass_yd')+' YD, '+n('pass_td')+' TD'+(n('pass_int')?', '+n('pass_int')+' INT':''));
+  if(n('pass_att'))P.push(n('pass_cmp')+'/'+n('pass_att')+' CMP, '+n('pass_yd')+' YD'+(n('pass_td')?', '+n('pass_td')+' TD':'')+(n('pass_int')?', '+n('pass_int')+' INT':''));
   if(n('rush_att'))P.push(n('rush_att')+' CAR, '+n('rush_yd')+' YD'+(n('rush_td')?', '+n('rush_td')+' TD':''));
   if(n('rec')||n('rec_tgt'))P.push(n('rec')+'/'+n('rec_tgt')+' REC, '+n('rec_yd')+' YD'+(n('rec_td')?', '+n('rec_td')+' TD':''));
-  if(n('fum_lost'))P.push(n('fum_lost')+' FUM');
+  if(n('fum_lost')||n('fum'))P.push((n('fum_lost')||n('fum'))+' FUM');
   return P.join(', ')};
  const sp=(x,i)=>(x.starters_points||[])[i]!=null?(x.starters_points||[])[i]:((x.players_points||{})[(x.starters||[])[i]]||0);
  const nS=Math.max((a.starters||[]).length,(b.starters||[]).length);
